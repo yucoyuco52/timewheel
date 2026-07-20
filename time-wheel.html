@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#22303F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="タイムホイール">
+<title>タイムホイール</title>
+<style>
+  :root{
+    --bg:#EBEFF3; --face:#FFFFFF; --ink:#22303F; --ink-soft:#6B7A8C;
+    --line:#D5DCE3; --accent:#E23D28;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--bg); color:var(--ink); overflow-x:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+    font-feature-settings:"tnum"; -webkit-tap-highlight-color:transparent;
+  }
+  .app{max-width:480px; margin:0 auto; padding:10px 16px 40px; padding-top:calc(10px + env(safe-area-inset-top));}
+
+  header{display:flex; align-items:center; gap:8px; padding:2px 0 8px; transition:filter .2s,opacity .2s;}
+  body.focus header{filter:blur(3px); opacity:.45; pointer-events:none;}
+  .datebtn{
+    font:inherit; font-size:16px; font-weight:700; color:var(--ink);
+    background:none; border:none; padding:8px 4px; cursor:pointer; letter-spacing:.02em;
+  }
+  .datebtn .badge{
+    font-size:11px; font-weight:700; color:#fff; background:var(--accent);
+    border-radius:999px; padding:2px 7px; margin-left:6px; vertical-align:2px;
+  }
+  header .sp{flex:1;}
+  .icon{
+    width:40px; height:40px; border-radius:12px; cursor:pointer;
+    font-size:20px; color:var(--ink); background:var(--face); border:1px solid var(--line);
+  }
+  .icon:active{background:var(--line);}
+
+  .stage{will-change:transform;}
+  .dial-wrap{position:relative;}
+  svg{display:block; width:100%; height:auto; touch-action:none; user-select:none;}
+  .backbtn{
+    position:absolute; top:6px; left:6px; z-index:2;
+    width:40px; height:40px; border-radius:50%; border:1px solid var(--line);
+    background:var(--face); color:var(--ink); font-size:17px; cursor:pointer;
+    box-shadow:0 1px 4px rgba(34,48,63,.15);
+  }
+  .backbtn[hidden]{display:none;}
+
+  .panel{
+    background:var(--face); border:1px solid var(--line); border-radius:14px;
+    padding:14px; margin-top:10px; box-shadow:0 1px 2px rgba(34,48,63,.05);
+  }
+  .panel[hidden]{display:none;}
+  .row{display:flex; align-items:center; gap:10px;}
+  .row + .row{margin-top:10px;}
+  input[type=text]{
+    flex:1; font:inherit; font-size:15px; padding:9px 11px;
+    border:1px solid var(--line); border-radius:9px; background:#FAFBFC; color:var(--ink); min-width:0;
+  }
+  input[type=text]:focus{outline:2px solid var(--ink); outline-offset:1px;}
+  .swatches{display:flex; gap:8px;}
+  .swatch{width:26px; height:26px; border-radius:50%; border:2px solid transparent; cursor:pointer;}
+  .swatch[aria-pressed=true]{border-color:var(--ink); box-shadow:0 0 0 2px #fff inset;}
+  .time-edit{display:flex; align-items:center; justify-content:space-between; flex:1;}
+  .time-edit .lbl{font-size:12px; color:var(--ink-soft); width:3.2em;}
+  .time-edit output{font-size:16px; font-weight:700; min-width:3.4em; text-align:center;}
+  .step{
+    width:34px; height:34px; border-radius:9px; border:1px solid var(--line);
+    background:#FAFBFC; color:var(--ink); font-size:17px; cursor:pointer;
+  }
+  .step:active{background:var(--line);}
+  .danger{
+    margin-left:auto; border:none; background:none; color:var(--accent);
+    font-size:13.5px; font-weight:600; padding:8px 6px; cursor:pointer;
+  }
+
+  .list{margin-top:14px;}
+  .list .total{font-size:12px; color:var(--ink-soft); font-weight:600; padding:0 4px 8px;}
+  .item{
+    display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+    background:var(--face); border:1px solid var(--line); border-radius:12px;
+    padding:10px 12px; margin-bottom:8px; cursor:pointer; font:inherit; color:var(--ink);
+  }
+  .item.sel{border-color:var(--ink);}
+  .item .dot{width:10px; height:10px; border-radius:50%; flex:none;}
+  .item .name{font-size:14.5px; font-weight:600; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .item .sub{font-size:11px; color:var(--ink-soft); font-weight:600;}
+  .item .t{font-size:13px; color:var(--ink-soft);}
+
+  .scrim{position:fixed; inset:0; background:rgba(34,48,63,.35); z-index:20;}
+  .menu{
+    position:fixed; top:0; right:0; bottom:0; width:min(80vw,310px); z-index:21;
+    background:var(--face); box-shadow:-4px 0 20px rgba(34,48,63,.18);
+    padding:20px 18px calc(20px + env(safe-area-inset-bottom));
+    padding-top:calc(20px + env(safe-area-inset-top));
+    display:flex; flex-direction:column; gap:10px; overflow-y:auto;
+  }
+  .scrim[hidden],.menu[hidden]{display:none;}
+  .menu h3{font-size:12px; letter-spacing:.12em; color:var(--ink-soft); font-weight:600; margin-top:8px;}
+  .menu .mrow{display:flex; gap:8px; align-items:center;}
+  input[type=date]{
+    font:inherit; font-size:14px; padding:8px; border:1px solid var(--line);
+    border-radius:9px; background:#FAFBFC; color:var(--ink); flex:1; min-width:0;
+  }
+  select{
+    font:inherit; font-size:14px; padding:9px 6px; border:1px solid var(--line);
+    border-radius:9px; background:#FAFBFC; color:var(--ink); flex:1; min-width:0;
+  }
+  .menu input[type=text]{font-size:14px; padding:8px;}
+  .mini{
+    font:inherit; font-size:13px; font-weight:600; padding:9px 12px;
+    border:1px solid var(--line); background:#FAFBFC; color:var(--ink);
+    border-radius:9px; cursor:pointer; white-space:nowrap;
+  }
+  .mini:active{background:var(--line);}
+  .mini.wide{width:100%; text-align:center;}
+  textarea{
+    font-family:ui-monospace,monospace; font-size:11px; width:100%; height:72px;
+    border:1px solid var(--line); border-radius:9px; background:#FAFBFC; color:var(--ink); padding:8px;
+    resize:vertical;
+  }
+  .menu .note{font-size:11.5px; color:var(--ink-soft); line-height:1.6; margin-top:auto;}
+  .menu .note[hidden],.menu [hidden]{display:none;}
+  #syncStatus{font-size:12px; color:var(--ink-soft);}
+  button:focus-visible,.swatch:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ink); outline-offset:2px;}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="datebtn" id="dateBtn"></button>
+    <div class="sp"></div>
+    <button class="icon" id="addBtn" aria-label="予定を追加">＋</button>
+    <button class="icon" id="menuBtn" aria-label="メニュー">☰</button>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="dial-wrap">
+      <button class="backbtn" id="backBtn" hidden aria-label="戻る">✕</button>
+      <svg id="dial" viewBox="0 0 400 400" aria-label="スケジュールダイヤル"></svg>
+    </div>
+
+    <section class="panel" id="editor" hidden>
+      <div class="row">
+        <input type="text" id="nameInput" placeholder="予定の名前" maxlength="20">
+        <button class="danger" id="delBtn">削除</button>
+      </div>
+      <div class="row">
+        <div class="time-edit">
+          <span class="lbl">開始</span>
+          <button class="step" data-k="start" data-s="-1">−</button>
+          <output id="startOut">0:00</output>
+          <button class="step" data-k="start" data-s="1">＋</button>
+        </div>
+        <div class="time-edit">
+          <span class="lbl">終了</span>
+          <button class="step" data-k="end" data-s="-1">−</button>
+          <output id="endOut">0:00</output>
+          <button class="step" data-k="end" data-s="1">＋</button>
+        </div>
+      </div>
+      <div class="row"><div class="swatches" id="swatches"></div></div>
+    </section>
+
+    <section class="list">
+      <div class="total" id="totalTxt"></div>
+      <div id="items"></div>
+    </section>
+  </div>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="menu" id="menu" hidden>
+  <h3>日付</h3>
+  <div class="mrow">
+    <input type="date" id="dateInput">
+    <button class="mini" id="todayBtn">今日へ</button>
+  </div>
+  <h3>テンプレート</h3>
+  <div class="mrow">
+    <select id="tplSelect"><option value=""></option></select>
+    <button class="mini" id="tplApply">適用</button>
+  </div>
+  <div class="mrow">
+    <input type="text" id="tplName" placeholder="テンプレ名" maxlength="12">
+    <button class="mini" id="tplSave">保存</button>
+  </div>
+  <div class="mrow">
+    <button class="mini wide" id="tplDel">選択中のテンプレを削除</button>
+  </div>
+  <h3>同期</h3>
+  <button class="mini wide" id="loginBtn" hidden>Googleでログインして同期</button>
+  <p id="syncStatus">Firebase未設定(コード内のFIREBASE_CONFIGに貼り付け)</p>
+  <h3>データ</h3>
+  <textarea id="dataBox" placeholder="書き出したJSONがここに出ます / 読み込む時はここに貼り付け"></textarea>
+  <div class="mrow">
+    <button class="mini wide" id="exportBtn">書き出す(コピー)</button>
+    <button class="mini wide" id="importBtn">読み込む</button>
+  </div>
+  <p class="note" id="storageNotice" hidden>
+    ※この環境では保存不可。GitHub Pages等に置くと自動保存されます。
+  </p>
+</aside>
+
+<script>
+"use strict";
+const SVG = "http://www.w3.org/2000/svg";
+const dial = document.getElementById("dial");
+const CX=200, CY=200, R_OUT=166, R_IN=86, R_TICK=172, R_NUM=186;
+// フォーカス(バームクーヘン拡大)時の半径
+const RF_OUT=196, RF_IN=60;
+const PALETTE=["#E4572E","#F3A712","#2E86AB","#4C9F70","#7768AE","#D1495B"];
+const KEY="timewheel-v1";
+const WD=["日","月","火","水","木","金","土"];
+const DBL_MS=350;
+
+/* ---------- 保存領域 ---------- */
+let store={days:{}, templates:{}};
+let canSave=false;
+try{
+  localStorage.setItem(KEY+"-test","1"); localStorage.removeItem(KEY+"-test");
+  canSave=true;
+  const raw=localStorage.getItem(KEY);
+  if(raw){ const p=JSON.parse(raw); if(p&&p.days) store=p; }
+}catch(e){ canSave=false; }
+document.getElementById("storageNotice").hidden=canSave;
+
+let persistTimer=0;
+function persist(){
+  clearTimeout(persistTimer);
+  persistTimer=setTimeout(()=>{
+    if(canSave){ try{ localStorage.setItem(KEY,JSON.stringify(store)); }catch(e){} }
+    if(window.TW.cloudSave) window.TW.cloudSave(store);
+  },300);
+}
+// Firebase連携用の窓口
+window.TW={
+  get store(){ return store; },
+  replaceStore(s){
+    store={days:s.days||{}, templates:s.templates||{}};
+    idSeq=calcIdSeq(); selId=null;
+    if(focusId){ focusId=null; document.body.classList.remove("focus"); }
+    renderTplSelect(); render();
+  },
+  cloudSave:null
+};
+
+/* ---------- 日付 ---------- */
+function dstr(d){
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+const todayStr=()=>dstr(new Date());
+let curDate=todayStr();
+function events(){ return store.days[curDate] || (store.days[curDate]=[]); }
+
+function calcIdSeq(){
+  let m=1;
+  const scan=arr=>{for(const e of arr){ m=Math.max(m,(e.id|0)+1); if(e.children) scan(e.children); }};
+  for(const arr of [...Object.values(store.days),...Object.values(store.templates)]) scan(arr);
+  return m;
+}
+let idSeq=calcIdSeq();
+let selId=null, colorSeq=0, ghost=null, focusId=null;
+
+/* ---------- フォーカス ---------- */
+const P=()=>events().find(e=>e.id===focusId)||null;
+function curList(){
+  if(focusId){
+    const p=P();
+    if(!p){ focusId=null; document.body.classList.remove("focus"); return events(); }
+    return p.children || (p.children=[]);
+  }
+  return events();
+}
+const U=()=>{ if(!focusId) return 0.25; const p=P(); return p.dur>6? 0.25 : 1/12; }; // 5分 or 15分
+const MIN=()=>U();
+
+/* ---------- ユーティリティ ---------- */
+const snapC=t=>Math.round(t/U())*U();
+const norm=t=>((t%24)+24)%24;
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const t2a=t=>t/24*2*Math.PI - Math.PI/2;
+const pt =(r,a)=>[CX+r*Math.cos(a), CY+r*Math.sin(a)];
+function xy2t(x,y){
+  const a=Math.atan2(y-CY,x-CX);
+  return norm((a+Math.PI/2)/(2*Math.PI)*24);
+}
+function fmt(t){
+  t=norm(t);
+  const h=Math.floor(t+1e-6), m=Math.round((t-h)*60);
+  return h+":"+String(m).padStart(2,"0");
+}
+function fmtDur(d){
+  const h=Math.floor(d+1e-6), m=Math.round((d-h)*60);
+  return (h? h+"時間":"")+(m? m+"分":"") || "0分";
+}
+// フォーカス中: 子はrel(親開始からの相対時間)で持つ
+const relAbs=rel=>norm(P().start+rel);
+// 拡大表示の角度幅: 小さい予定ほど大きく広げる(24h予定なら拡大量ゼロ)
+// disp = 10.8h + 0.55×実長 → 15分の予定でも約165°で編集できる
+const dispSpan=p=>Math.min(24, 10.8 + 0.55*p.dur);
+// 親内の相対時間 → 表示上の角度用時刻(中心角は実際の位置のまま)
+const mapT=rel=>{
+  const p=P(), d=dispSpan(p);
+  return norm(p.start + p.dur/2 - d/2 + rel*(d/p.dur));
+};
+
+/* ---------- 描画 ---------- */
+function el(name,attrs,parent){
+  const e=document.createElementNS(SVG,name);
+  for(const k in attrs) e.setAttribute(k,attrs[k]);
+  (parent||dial).appendChild(e); return e;
+}
+function annular(r1,r2,tA,tB){
+  let a0=t2a(tA), sweep=norm(tB-tA); if(sweep<1e-4) sweep=1e-4;
+  const a1=a0+sweep/24*2*Math.PI, big=sweep>12?1:0;
+  const [x0,y0]=pt(r1,a0),[x1,y1]=pt(r1,a1),[x2,y2]=pt(r2,a1),[x3,y3]=pt(r2,a0);
+  return `M${x0} ${y0} A${r1} ${r1} 0 ${big} 1 ${x1} ${y1} L${x2} ${y2} A${r2} ${r2} 0 ${big} 0 ${x3} ${y3} Z`;
+}
+const getSel=()=>curList().find(e=>e.id===selId)||null;
+
+function render(){
+  dial.innerHTML="";
+  const p=focusId? P() : null;
+  el("circle",{cx:CX,cy:CY,r:198,fill:"var(--face)",stroke:"var(--line)","stroke-width":1});
+  el("circle",{cx:CX,cy:CY,r:R_OUT,fill:"#F4F6F8"});
+  el("circle",{cx:CX,cy:CY,r:R_IN,fill:"var(--face)"});
+  for(let h=0;h<24;h++){
+    const a=t2a(h), major=h%3===0;
+    const [x0,y0]=pt(R_OUT+2,a),[x1,y1]=pt(major?R_TICK+6:R_TICK,a);
+    el("line",{x1:x0,y1:y0,x2:x1,y2:y1,stroke:major?"var(--ink)":"var(--ink-soft)","stroke-width":major?2:1,
+      opacity:p?.3:1});
+    if(major && !p){
+      const [nx,ny]=pt(R_NUM,a);
+      el("text",{x:nx,y:ny+4,"text-anchor":"middle","font-size":13,fill:"var(--ink)","font-weight":700}).textContent=h;
+    }
+  }
+
+  const baseEvs=events();
+  const selEv=getSel();
+  // 通常リングの予定(フォーカス中は薄く、親は後で拡大描画)
+  const drawOrder=[...baseEvs].sort((a,b)=>b.dur-a.dur);
+  if(!p && selEv){ const i=drawOrder.indexOf(selEv); drawOrder.splice(i,1); drawOrder.push(selEv); }
+  const r1=R_OUT-2, r2=R_IN+3, rm=(r1+r2)/2;
+  for(const ev of drawOrder){
+    if(p && ev.id===focusId) continue;
+    const sel=!p && ev.id===selId;
+    const path=el("path",{d:annular(r1,r2,ev.start,ev.start+ev.dur),fill:ev.color,
+      stroke:sel?"var(--ink)":"#fff","stroke-width":sel?3:1.5,
+      opacity: p? .18 : (selEv ? (sel?1:.45) : .95)});
+    if(!p) path.dataset.id=ev.id;
+    const hasKids=ev.children && ev.children.length;
+    if(!p && ev.dur>=1){
+      const mid=t2a(ev.start+ev.dur/2), [tx,ty]=pt(rm,mid);
+      const t=el("text",{x:tx,y:ty+4,"text-anchor":"middle","font-size":12,fill:"#fff","font-weight":700,"pointer-events":"none"});
+      t.textContent=ev.label.slice(0,6)+(hasKids?" ▸":"");
+    }
+  }
+
+  if(p){
+    /* --- バームクーヘン拡大: 中心角は元の位置のまま、角度と半径を拡大 --- */
+    const pe=norm(p.start+p.dur);
+    const disp=dispSpan(p), scale=disp/p.dur;
+    const bg=el("path",{d:annular(RF_OUT,RF_IN,mapT(0),mapT(0)+disp),
+      fill:p.color,opacity:.28,stroke:"var(--ink)","stroke-width":2});
+    bg.dataset.pbg="1";
+    // 範囲内の細目盛り(スナップ間隔)
+    const u=U();
+    for(let rel=0; rel<=p.dur+1e-6; rel+=u){
+      const a=t2a(mapT(rel)), q=Math.round(rel/u)%(u<0.2?3:1)===0;
+      const [x0,y0]=pt(RF_OUT,a),[x1,y1]=pt(q?RF_OUT-8:RF_OUT-5,a);
+      el("line",{x1:x0,y1:y0,x2:x1,y2:y1,stroke:"var(--ink)",opacity:.4,"stroke-width":1,"pointer-events":"none"});
+    }
+    // 開始・終了時刻ラベル
+    for(const [rel,tt] of [[0,p.start],[p.dur,pe]]){
+      const [lx,ly]=pt(RF_OUT+2,t2a(mapT(rel)));
+      el("text",{x:lx,y:ly-6,"text-anchor":"middle","font-size":11,fill:"var(--ink)","font-weight":700,"pointer-events":"none"})
+        .textContent=fmt(tt);
+    }
+    // サブ予定
+    const kids=curList();
+    const order=[...kids].sort((a,b)=>b.dur-a.dur);
+    if(selEv){ const i=order.indexOf(selEv); if(i>=0){order.splice(i,1); order.push(selEv);} }
+    const kr1=RF_OUT-10, kr2=RF_IN+6, krm=(kr1+kr2)/2;
+    for(const k of order){
+      const sel=k.id===selId;
+      const a=mapT(k.start);
+      const path=el("path",{d:annular(kr1,kr2,a,a+k.dur*scale),fill:k.color,
+        stroke:sel?"var(--ink)":"#fff","stroke-width":sel?3:1.5,
+        opacity: selEv? (sel?1:.5):.97});
+      path.dataset.id=k.id;
+      if(k.dur>=p.dur/10){
+        const [tx,ty]=pt(krm,t2a(mapT(k.start+k.dur/2)));
+        el("text",{x:tx,y:ty+4,"text-anchor":"middle","font-size":11,fill:"#fff","font-weight":700,"pointer-events":"none"})
+          .textContent=k.label.slice(0,5);
+      }
+    }
+    if(ghost && ghost.dur>=u){
+      const a=mapT(ghost.start);
+      el("path",{d:annular(kr1,kr2,a,a+ghost.dur*scale),
+        fill:"var(--ink)",opacity:.18,stroke:"var(--ink)","stroke-dasharray":"5 4","stroke-width":1.5,"pointer-events":"none"});
+    }
+    if(selEv){
+      for(const [key,rel] of [["s",selEv.start],["e",selEv.start+selEv.dur]]){
+        const [hx,hy]=pt(krm,t2a(mapT(rel)));
+        const h=el("circle",{cx:hx,cy:hy,r:11,fill:"#fff",stroke:"var(--ink)","stroke-width":2.5,cursor:"grab"});
+        h.dataset.handle=key;
+      }
+    }
+  }else{
+    if(ghost && ghost.dur>=U()){
+      el("path",{d:annular(r1,r2,ghost.start,ghost.start+ghost.dur),
+        fill:"var(--ink)",opacity:.18,stroke:"var(--ink)","stroke-dasharray":"5 4","stroke-width":1.5,"pointer-events":"none"});
+    }
+    if(selEv){
+      for(const [key,tt] of [["s",selEv.start],["e",selEv.start+selEv.dur]]){
+        const [hx,hy]=pt(rm,t2a(tt));
+        const h=el("circle",{cx:hx,cy:hy,r:11,fill:"#fff",stroke:"var(--ink)","stroke-width":2.5,cursor:"grab"});
+        h.dataset.handle=key;
+      }
+    }
+  }
+
+  // 現在時刻の針
+  if(curDate===todayStr() && !p){
+    const na=t2a(nowT());
+    const [hx0,hy0]=pt(R_IN-8,na),[hx1,hy1]=pt(R_OUT+10,na);
+    el("line",{x1:hx0,y1:hy0,x2:hx1,y2:hy1,stroke:"var(--accent)","stroke-width":2,"pointer-events":"none"});
+    el("circle",{cx:hx1,cy:hy1,r:3.5,fill:"var(--accent)","pointer-events":"none"});
+  }
+
+  // 中央表示
+  const c1=el("text",{x:CX,y:CY-4,"text-anchor":"middle","font-size":15,"font-weight":700,fill:"var(--ink)","pointer-events":"none"});
+  const c2=el("text",{x:CX,y:CY+15,"text-anchor":"middle","font-size":10.5,fill:"var(--ink-soft)","pointer-events":"none"});
+  const dt=new Date(curDate+"T12:00:00");
+  if(selEv){
+    const a= p? relAbs(selEv.start) : selEv.start;
+    c1.textContent=(selEv.label||"予定").slice(0,7);
+    c2.textContent=`${fmt(a)}–${fmt(a+selEv.dur)} (${fmtDur(selEv.dur)})`;
+  }else if(ghost&&ghost.dur>=U()){
+    const a= p? relAbs(ghost.start) : ghost.start;
+    c1.textContent=fmtDur(ghost.dur);
+    c2.textContent=`${fmt(a)}–${fmt(a+ghost.dur)}`;
+  }else if(p){
+    c1.textContent=(p.label||"予定").slice(0,7);
+    c2.textContent=`${fmt(p.start)}–${fmt(p.start+p.dur)} (${fmtDur(p.dur)})`;
+  }else{
+    c1.textContent=`${dt.getMonth()+1}/${dt.getDate()}`;
+    c2.textContent=WD[dt.getDay()]+"曜日";
+  }
+
+  document.getElementById("backBtn").hidden=!focusId;
+  renderHeader(); renderPanel(); renderList(); persist();
+}
+
+function openFocus(id){
+  focusId=id; selId=null; ghost=null;
+  document.body.classList.add("focus");
+  render();
+}
+function closeFocus(){
+  const pid=focusId;
+  focusId=null; selId=pid; ghost=null;
+  document.body.classList.remove("focus");
+  render();
+}
+document.getElementById("backBtn").addEventListener("click",closeFocus);
+
+/* ---------- ヘッダー ---------- */
+const dateBtn=document.getElementById("dateBtn");
+function renderHeader(){
+  const dt=new Date(curDate+"T12:00:00");
+  dateBtn.innerHTML=`${dt.getMonth()+1}/${dt.getDate()} (${WD[dt.getDay()]})`+
+    (curDate===todayStr()? '<span class="badge">今日</span>':"");
+}
+dateBtn.addEventListener("click",()=>{
+  try{ dateInput.showPicker(); }catch(e){ openMenu(); }
+});
+
+/* ---------- パネル ---------- */
+const editor=document.getElementById("editor"), nameInput=document.getElementById("nameInput");
+const startOut=document.getElementById("startOut"), endOut=document.getElementById("endOut");
+const swWrap=document.getElementById("swatches");
+
+PALETTE.forEach(c=>{
+  const b=document.createElement("button");
+  b.className="swatch"; b.style.background=c; b.dataset.c=c;
+  b.setAttribute("aria-label","色"); b.setAttribute("aria-pressed","false");
+  b.addEventListener("click",()=>{const ev=getSel(); if(ev){ev.color=c; render();}});
+  swWrap.appendChild(b);
+});
+function renderPanel(){
+  const ev=getSel();
+  editor.hidden=!ev;
+  if(!ev) return;
+  const a= focusId? relAbs(ev.start) : ev.start;
+  if(document.activeElement!==nameInput) nameInput.value=ev.label;
+  startOut.textContent=fmt(a);
+  endOut.textContent=fmt(a+ev.dur);
+  for(const b of swWrap.children) b.setAttribute("aria-pressed", b.dataset.c===ev.color ? "true":"false");
+}
+nameInput.addEventListener("input",()=>{const ev=getSel(); if(ev){ev.label=nameInput.value; render();}});
+document.getElementById("delBtn").addEventListener("click",()=>{
+  const list=curList();
+  const i=list.findIndex(e=>e.id===selId);
+  if(i>=0) list.splice(i,1);
+  selId=null; render();
+});
+document.querySelectorAll(".step").forEach(b=>b.addEventListener("click",()=>{
+  const ev=getSel(); if(!ev) return;
+  const d=parseFloat(b.dataset.s)*U();
+  const span=focusId? P().dur : 24;
+  if(b.dataset.k==="start"){
+    const nd=ev.dur-d;
+    if(nd>=MIN()&&nd<=span-(focusId?0:U())){
+      ev.start= focusId? clamp(ev.start+d,0,span-nd) : norm(ev.start+d);
+      ev.dur=nd;
+    }
+  }else{
+    const nd=ev.dur+d;
+    if(nd>=MIN() && (focusId? ev.start+nd<=span : nd<=24-U())) ev.dur=nd;
+  }
+  render();
+}));
+document.getElementById("addBtn").addEventListener("click",()=>{
+  let start,dur;
+  if(focusId){
+    const p=P();
+    dur=Math.max(U(),snapC(Math.min(1,p.dur/4)));
+    start=snapC((p.dur-dur)/2);
+  }else{ start=12; dur=1; }
+  const ev={id:idSeq++, start, dur, label:"", color:PALETTE[colorSeq++%PALETTE.length]};
+  curList().push(ev); selId=ev.id;
+  render();
+  nameInput.focus({preventScroll:true}); nameInput.select();
+});
+
+/* ---------- リスト ---------- */
+const itemsBox=document.getElementById("items"), totalTxt=document.getElementById("totalTxt");
+function renderList(){
+  const evs=curList();
+  itemsBox.innerHTML="";
+  totalTxt.textContent=evs.length? `合計 ${fmtDur(evs.reduce((s,e)=>s+e.dur,0))}`:"";
+  const sorted=[...evs].sort((a,b)=>a.start-b.start);
+  for(const ev of sorted){
+    const b=document.createElement("button");
+    b.className="item"+(ev.id===selId?" sel":"");
+    const a= focusId? relAbs(ev.start) : ev.start;
+    const kids=(!focusId&&ev.children&&ev.children.length)? `<span class="sub">▸${ev.children.length}</span>`:"";
+    b.innerHTML=`<span class="dot" style="background:${ev.color}"></span>
+      <span class="name"></span>${kids}<span class="t">${fmt(a)}–${fmt(a+ev.dur)}</span>`;
+    b.querySelector(".name").textContent=ev.label||"予定";
+    b.addEventListener("click",()=>{selId=ev.id; render();});
+    itemsBox.appendChild(b);
+  }
+}
+
+/* ---------- メニュー ---------- */
+const menu=document.getElementById("menu"), scrim=document.getElementById("scrim");
+function openMenu(){ menu.hidden=false; scrim.hidden=false; }
+function closeMenu(){ menu.hidden=true; scrim.hidden=true; }
+document.getElementById("menuBtn").addEventListener("click",openMenu);
+scrim.addEventListener("click",closeMenu);
+
+const dateInput=document.getElementById("dateInput");
+const tplSelect=document.getElementById("tplSelect");
+const tplName=document.getElementById("tplName");
+dateInput.value=curDate;
+const stage=document.getElementById("stage");
+function setDate(str,dir){
+  curDate=str; dateInput.value=str; selId=null; ghost=null;
+  if(focusId){ focusId=null; document.body.classList.remove("focus"); }
+  render();
+  if(dir && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    stage.animate(
+      [{transform:`translateX(${dir*-28}px)`,opacity:.5},{transform:"translateX(0)",opacity:1}],
+      {duration:170,easing:"ease-out"});
+  }
+}
+dateInput.addEventListener("change",()=>{ if(dateInput.value) setDate(dateInput.value); });
+function shiftDay(d){
+  const dt=new Date(curDate+"T12:00:00"); dt.setDate(dt.getDate()+d);
+  setDate(dstr(dt), d);
+}
+document.getElementById("todayBtn").addEventListener("click",()=>{ setDate(todayStr()); closeMenu(); });
+
+function flash(btn,msg){
+  const orig=btn.textContent;
+  btn.textContent=msg;
+  setTimeout(()=>{btn.textContent=orig;},1200);
+}
+function renderTplSelect(){
+  const cur=tplSelect.value;
+  tplSelect.innerHTML='<option value=""></option>';
+  for(const name of Object.keys(store.templates)){
+    const o=document.createElement("option");
+    o.value=name; o.textContent=name; tplSelect.appendChild(o);
+  }
+  if(store.templates[cur]) tplSelect.value=cur;
+}
+const deepCopy=arr=>JSON.parse(JSON.stringify(arr));
+const reId=arr=>{for(const e of arr){ e.id=idSeq++; if(e.children) reId(e.children); } return arr;};
+document.getElementById("tplSave").addEventListener("click",e=>{
+  const name=tplName.value.trim();
+  if(!name){ flash(e.target,"名前を入力"); return; }
+  if(!events().length){ flash(e.target,"予定なし"); return; }
+  store.templates[name]=deepCopy(events());
+  tplName.value="";
+  renderTplSelect(); tplSelect.value=name; persist();
+  flash(e.target,"保存した ✓");
+});
+document.getElementById("tplApply").addEventListener("click",e=>{
+  const name=tplSelect.value;
+  if(!name){ flash(e.target,"未選択"); return; }
+  store.days[curDate]=reId(deepCopy(store.templates[name]));
+  selId=null; render(); closeMenu();
+});
+document.getElementById("tplDel").addEventListener("click",e=>{
+  const name=tplSelect.value;
+  if(!name){ flash(e.target,"未選択"); return; }
+  delete store.templates[name];
+  renderTplSelect(); persist();
+  flash(e.target,"削除した ✓");
+});
+renderTplSelect();
+
+/* ---------- データ書き出し/読み込み ---------- */
+const dataBox=document.getElementById("dataBox");
+document.getElementById("exportBtn").addEventListener("click",e=>{
+  const json=JSON.stringify(store);
+  dataBox.value=json;
+  if(navigator.clipboard) navigator.clipboard.writeText(json).then(
+    ()=>flash(e.target,"コピーした ✓"), ()=>flash(e.target,"手動でコピーして"));
+  else flash(e.target,"手動でコピーして");
+});
+document.getElementById("importBtn").addEventListener("click",e=>{
+  try{
+    const p=JSON.parse(dataBox.value);
+    if(!p || typeof p!=="object" || !p.days) throw 0;
+    window.TW.replaceStore(p);
+    persist();
+    flash(e.target,"読み込んだ ✓");
+  }catch(err){ flash(e.target,"JSONが不正"); }
+});
+
+/* ---------- スワイプで日移動 ---------- */
+let swipe=null;
+document.addEventListener("pointerdown",e=>{
+  if(dial.contains(e.target) || !menu.hidden || editor.contains(e.target) || focusId) return;
+  swipe={x:e.clientX, y:e.clientY};
+});
+document.addEventListener("pointerup",e=>{
+  if(!swipe) return;
+  const dx=e.clientX-swipe.x, dy=e.clientY-swipe.y;
+  swipe=null;
+  if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*1.5){
+    shiftDay(dx>0? 1 : -1); // 右スワイプ→明日 / 左→昨日
+  }
+});
+
+/* ---------- ダイヤルのポインタ操作 ----------
+   タップ2回=選択(移動・伸縮可) / タップ3回=バームクーヘン拡大でサブ予定編集 */
+let drag=null, raf=0, tapInfo={id:null,count:0,t:0};
+function scheduleRender(){ if(!raf) raf=requestAnimationFrame(()=>{raf=0; render();}); }
+function svgXY(e){
+  const m=dial.getScreenCTM().inverse();
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m);
+  return [p.x,p.y];
+}
+function registerTap(id){
+  const now=Date.now();
+  if(tapInfo.id===id && now-tapInfo.t<DBL_MS) tapInfo.count++;
+  else tapInfo={id, count:1};
+  tapInfo.t=now;
+  if(tapInfo.count===2){ selId=id; render(); }
+  else if(tapInfo.count>=3 && !focusId){
+    tapInfo={id:null,count:0,t:0};
+    openFocus(id);
+  }
+}
+// フォーカス中: 絶対角度時刻→親内の相対時刻(拡大写像の逆変換、範囲外は近い端へ)
+function toRel(t){
+  const p=P(), d=dispSpan(p);
+  const a0=norm(p.start + p.dur/2 - d/2);
+  const ds=norm(t-a0);
+  if(ds<=d) return ds*p.dur/d;
+  return (ds-d) < (24-d)/2 ? p.dur : 0;
+}
+dial.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  const [x,y]=svgXY(e), r=Math.hypot(x-CX,y-CY), t=xy2t(x,y);
+  const tgt=e.target;
+  if(tgt.dataset.handle){
+    drag={mode:tgt.dataset.handle==="s"?"rs":"re", id:selId, moved:true};
+  }else if(tgt.dataset.id){
+    const id=+tgt.dataset.id;
+    if(id===selId){
+      const ev=getSel();
+      const cur= focusId? toRel(t) : t;
+      drag={mode:"move", id, grabOff:cur-ev.start, downXY:[x,y], moved:false};
+    }else{
+      drag={mode:"tap", id, downXY:[x,y], moved:false};
+    }
+  }else if(focusId && tgt.dataset.pbg && !getSel()){
+    drag={mode:"create", downT:snapC(toRel(t)), downXY:[x,y], moved:false};
+  }else if(!focusId && r>=R_IN-6 && r<=R_OUT+10 && !getSel()){
+    drag={mode:"create", downT:snapC(t), downXY:[x,y], moved:false};
+  }else{
+    if(getSel()){ selId=null; render(); }
+    else if(focusId) closeFocus();
+    return;
+  }
+  dial.setPointerCapture(e.pointerId);
+  window.addEventListener("pointermove",onMove);
+  window.addEventListener("pointerup",onUp,{once:true});
+});
+function onMove(e){
+  if(!drag) return;
+  const [x,y]=svgXY(e), t=xy2t(x,y);
+  if(drag.downXY && !drag.moved){
+    if(Math.hypot(x-drag.downXY[0],y-drag.downXY[1])<6) return;
+    drag.moved=true;
+  }
+  if(drag.mode==="tap") return;
+  const span=focusId? P().dur : 24;
+  if(drag.mode==="create"){
+    if(focusId){
+      const rel=snapC(toRel(t));
+      const a=Math.min(rel,drag.downT), b=Math.max(rel,drag.downT);
+      ghost={start:a, dur:clamp(b-a, U(), span-a)};
+    }else{
+      let sweep=norm(snapC(t)-drag.downT);
+      if(sweep<=12) ghost={start:drag.downT, dur:Math.max(U(),sweep)};
+      else ghost={start:snapC(t), dur:Math.max(U(),24-sweep)};
+    }
+    scheduleRender();
+  }else{
+    const ev=curList().find(v=>v.id===drag.id); if(!ev) return;
+    const cur= focusId? toRel(t) : t;
+    if(drag.mode==="move"){
+      const ns=snapC(cur-drag.grabOff);
+      ev.start= focusId? clamp(ns,0,span-ev.dur) : norm(ns);
+    }else if(drag.mode==="rs"){
+      const end=ev.start+ev.dur, ns=snapC(cur);
+      if(focusId){
+        const cs=clamp(ns,0,end-MIN());
+        ev.dur=end-cs; ev.start=cs;
+      }else{
+        const nd=norm(end-ns);
+        if(nd>=MIN()&&nd<=24-U()){ ev.start=norm(ns); ev.dur=nd; }
+      }
+    }else{
+      const ne=snapC(cur);
+      if(focusId){
+        const ce=clamp(ne, ev.start+MIN(), span);
+        ev.dur=ce-ev.start;
+      }else{
+        const nd=norm(ne-ev.start);
+        if(nd>=MIN()&&nd<=24-U()) ev.dur=nd;
+      }
+    }
+    scheduleRender();
+  }
+}
+function onUp(){
+  window.removeEventListener("pointermove",onMove);
+  if(!drag) return;
+  if((drag.mode==="tap"||drag.mode==="move") && !drag.moved){
+    registerTap(drag.id);
+  }else if(drag.mode==="create"){
+    if(ghost && ghost.dur>=U() && drag.moved){
+      const ev={id:idSeq++, start:ghost.start, dur:ghost.dur,
+        label:"", color:PALETTE[colorSeq++%PALETTE.length]};
+      curList().push(ev); selId=ev.id;
+      render();
+      nameInput.focus({preventScroll:true}); nameInput.select();
+    }
+    ghost=null; render();
+  }
+  drag=null;
+}
+
+/* ---------- 現在時刻・PWA ---------- */
+function nowT(){ const d=new Date(); return d.getHours()+d.getMinutes()/60; }
+setInterval(()=>{ if(!drag) render(); },30000);
+
+const manifest={name:"タイムホイール", short_name:"タイムホイール", start_url:".",
+  display:"standalone", background_color:"#EBEFF3", theme_color:"#22303F"};
+const mLink=document.createElement("link");
+mLink.rel="manifest";
+mLink.href=URL.createObjectURL(new Blob([JSON.stringify(manifest)],{type:"application/json"}));
+document.head.appendChild(mLink);
+
+render();
+</script>
+
+<!-- ============ Firebase同期 ============
+  1. 下のFIREBASE_CONFIGに、Firebaseコンソールで取得した設定を貼る
+  2. GitHub Pagesに置いて開く → メニューの「Googleでログインして同期」
+  未設定(null)のままなら今まで通りlocalStorageのみで動く -->
+<script type="module">
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyCuYqULTkeLAVNJGmoUgaHG-QdxdZPIXRw",
+  authDomain: "my-schedule-e6661.firebaseapp.com",
+  projectId: "my-schedule-e6661",
+  storageBucket: "my-schedule-e6661.firebasestorage.app",
+  messagingSenderId: "366075105407",
+  appId: "1:366075105407:web:e21266e0b038f7e7c22f4a"
+};
+const status=document.getElementById("syncStatus");
+const loginBtn=document.getElementById("loginBtn");
+if(FIREBASE_CONFIG){
+  try{
+    const {initializeApp}=await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js");
+    const {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut}=
+      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
+    const {getFirestore,doc,getDoc,setDoc,onSnapshot}=
+      await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
+
+    const app=initializeApp(FIREBASE_CONFIG);
+    const auth=getAuth(app), db=getFirestore(app);
+    const clientId=Math.random().toString(36).slice(2);
+    let unsub=null, ref=null;
+
+    loginBtn.hidden=false;
+    status.textContent="未ログイン";
+
+    loginBtn.addEventListener("click",async()=>{
+      if(auth.currentUser){ await signOut(auth); return; }
+      try{ await signInWithPopup(auth,new GoogleAuthProvider()); }
+      catch(e){ status.textContent="ログイン失敗: "+e.code; }
+    });
+
+    onAuthStateChanged(auth,async user=>{
+      if(unsub){ unsub(); unsub=null; }
+      window.TW.cloudSave=null;
+      if(!user){
+        loginBtn.textContent="Googleでログインして同期";
+        status.textContent="未ログイン";
+        return;
+      }
+      loginBtn.textContent="ログアウト";
+      status.textContent="同期中…";
+      ref=doc(db,"users",user.uid);
+      // 初回: リモートとローカルをマージ(日付・テンプレ名単位、リモート優先)
+      const snap=await getDoc(ref);
+      const local=window.TW.store;
+      const remote=snap.exists()? snap.data() : {days:{},templates:{}};
+      const merged={
+        days:{...local.days, ...(remote.days||{})},
+        templates:{...local.templates, ...(remote.templates||{})}
+      };
+      window.TW.replaceStore(merged);
+      await setDoc(ref,{...merged,_c:clientId,_t:Date.now()});
+      window.TW.cloudSave=s=>{
+        setDoc(ref,{days:s.days,templates:s.templates,_c:clientId,_t:Date.now()})
+          .then(()=>{status.textContent="同期済み ✓ ("+user.displayName+")";})
+          .catch(e=>{status.textContent="同期エラー: "+e.code;});
+      };
+      unsub=onSnapshot(ref,s=>{
+        const d=s.data();
+        if(!d || d._c===clientId) return; // 自分の書き込みは無視
+        window.TW.replaceStore(d);
+        status.textContent="他端末の変更を反映 ✓";
+      });
+      status.textContent="同期済み ✓ ("+user.displayName+")";
+    });
+  }catch(e){
+    status.textContent="Firebase読込エラー(ネット接続を確認)";
+  }
+}
+</script>
+</body>
+</html>
